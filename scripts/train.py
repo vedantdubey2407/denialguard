@@ -16,6 +16,7 @@ import pandas as pd
 
 from denialguard.model import NUMERIC, explain, prepare, train
 from denialguard.simulator import generate_claims
+from denialguard.validation import explanation_matches, summarize
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -44,6 +45,12 @@ def main() -> None:
                                          "pr_auc": round(average_precision_score(test_df["denied"], p_lr), 4)},
         "note": "Synthetic data with a known denial mechanism; not real claims.",
     }
+    # Explanation validation on every denied test claim.
+    denied = test_df[test_df["denied"] == 1]
+    checks = [explanation_matches(r.split("|"), d)
+              for r, d in zip(denied["denial_reasons"], explain(model, denied, top_k=len(prepare(denied).columns)))]
+    metrics["explanation_validation"] = summarize(checks)
+
     (ROOT / "artifacts").mkdir(exist_ok=True)
     (ROOT / "artifacts" / "metrics.json").write_text(json.dumps(metrics, indent=2))
     model.save_model(ROOT / "artifacts" / "denial_model.json")

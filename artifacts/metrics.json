@@ -9,5 +9,15 @@
     "roc_auc": 0.7311,
     "pr_auc": 0.4932
   },
-  "note": "Synthetic data with a known denial mechanism; not real claims."
+  "note": "Synthetic data with a known denial mechanism; not real claims.",
+  "explanation_validation": {
+    "n_denied_claims": 1069,
+    "top1_driver_matches_true_cause": 0.8943,
+    "all_true_causes_in_top3_drivers": 0.9224
+  },
+  "retrieval": {
+    "queries": 215,
+    "hit_at_4": 1.0,
+    "other_payer_passages_returned": 0
+  }
 }
