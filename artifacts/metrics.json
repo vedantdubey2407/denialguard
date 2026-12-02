@@ -1,0 +1,13 @@
+{
+  "n_claims": 20000,
+  "denial_rate": 0.2138,
+  "xgboost": {
+    "roc_auc": 0.936,
+    "pr_auc": 0.8336
+  },
+  "logistic_regression_baseline": {
+    "roc_auc": 0.7311,
+    "pr_auc": 0.4932
+  },
+  "note": "Synthetic data with a known denial mechanism; not real claims."
+}
