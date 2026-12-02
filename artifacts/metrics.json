@@ -2,8 +2,8 @@
   "n_claims": 20000,
   "denial_rate": 0.2138,
   "xgboost": {
-    "roc_auc": 0.936,
-    "pr_auc": 0.8336
+    "roc_auc": 0.9365,
+    "pr_auc": 0.8348
   },
   "logistic_regression_baseline": {
     "roc_auc": 0.7311,
@@ -12,8 +12,8 @@
   "note": "Synthetic data with a known denial mechanism; not real claims.",
   "explanation_validation": {
     "n_denied_claims": 1069,
-    "top1_driver_matches_true_cause": 0.8943,
-    "all_true_causes_in_top3_drivers": 0.9224
+    "top1_driver_matches_true_cause": 0.8962,
+    "all_true_causes_in_top3_drivers": 0.9242
   },
   "retrieval": {
     "queries": 215,
