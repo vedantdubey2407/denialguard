@@ -7,18 +7,42 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pandas as pd
 from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score
+from sklearn.model_selection import train_test_split
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
-from sklearn.metrics import average_precision_score, roc_auc_score
-from sklearn.model_selection import train_test_split
-import pandas as pd
 
-from denialguard.model import NUMERIC, explain, prepare, train
+from denialguard.model import ACTIONS, explain, prepare, train, triage
 from denialguard.simulator import generate_claims
 from denialguard.validation import explanation_matches, summarize
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def evaluate_triage(test_df: pd.DataFrame, risk) -> dict:
+    """What the triage policy does on held-out claims: workload per action and how many
+    of the eventual denials each action intercepts before submission."""
+    actions = [triage(c, float(r))["action"] for c, r in zip(test_df.to_dict("records"), risk, strict=True)]
+    t = pd.DataFrame({"action": actions, "denied": test_df["denied"].to_numpy()})
+    n, n_denied = len(t), int(t["denied"].sum())
+    per_action = {}
+    for a in ACTIONS:
+        sub = t[t["action"] == a]
+        per_action[a] = {
+            "share_of_claims": round(len(sub) / n, 4),
+            "denial_rate": round(float(sub["denied"].mean()), 4) if len(sub) else 0.0,
+            "share_of_denials": round(int(sub["denied"].sum()) / n_denied, 4),
+        }
+    stopped = t["action"] != "submit"
+    return {
+        "per_action": per_action,
+        "denials_intercepted": round(int(t.loc[stopped, "denied"].sum()) / n_denied, 4),
+        "claims_held_back": round(float(stopped.mean()), 4),
+        "denial_rate_if_submitted_as_is": round(float(t["denied"].mean()), 4),
+        "denial_rate_of_submitted_claims": round(float(t.loc[~stopped, "denied"].mean()), 4),
+    }
 
 
 def main() -> None:
@@ -45,10 +69,13 @@ def main() -> None:
                                          "pr_auc": round(average_precision_score(test_df["denied"], p_lr), 4)},
         "note": "Synthetic data with a known denial mechanism; not real claims.",
     }
+    metrics["xgboost"]["brier"] = round(brier_score_loss(test_df["denied"], p), 4)
+    metrics["triage"] = evaluate_triage(test_df, p)
+
     # Explanation validation on every denied test claim.
     denied = test_df[test_df["denied"] == 1]
     checks = [explanation_matches(r.split("|"), d)
-              for r, d in zip(denied["denial_reasons"], explain(model, denied, top_k=len(prepare(denied).columns)))]
+              for r, d in zip(denied["denial_reasons"], explain(model, denied, top_k=len(prepare(denied).columns)), strict=True)]
     metrics["explanation_validation"] = summarize(checks)
 
     (ROOT / "artifacts").mkdir(exist_ok=True)
@@ -57,7 +84,7 @@ def main() -> None:
     print(json.dumps(metrics, indent=2))
 
     sample = test_df[test_df["denied"] == 1].head(3)
-    for (_, row), drivers in zip(sample.iterrows(), explain(model, sample)):
+    for (_, row), drivers in zip(sample.iterrows(), explain(model, sample), strict=True):
         print(row["claim_id"], row["payer"], row["cpt"], row["icd10"], "true reasons:", row["denial_reasons"])
         print("   top SHAP drivers:", [(f, round(v, 2)) for f, v in drivers])
 

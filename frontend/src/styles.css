@@ -16,7 +16,7 @@ h3 { margin: 18px 0 8px; font-size: 14px; text-transform: uppercase; letter-spac
 .small { font-size: 12px; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .badge { background: var(--amber-bg); color: var(--amber); padding: 6px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+.stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 16px; }
 .stat { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
 .big { font-size: 24px; font-weight: 700; margin: 2px 0; }
 .tabs { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
@@ -72,3 +72,11 @@ details summary { cursor: pointer; font-size: 13px; color: var(--accent); }
 .warn { background: var(--amber-bg); color: var(--amber); padding: 6px 10px; border-radius: 6px; }
 footer { margin-top: 24px; }
 @media (max-width: 900px) { .grid, .stats, .form.two { grid-template-columns: 1fr; } }
+.upload { margin-bottom: 10px; }
+.upload a { margin-right: 10px; color: var(--accent); }
+.upload label.chip { display: inline-block; }
+.review textarea.letter { width: 100%; box-sizing: border-box; resize: vertical; color: var(--ink); }
+.review .row { margin-top: 8px; }
+.review .row input { max-width: 200px; }
+.review .actions { display: flex; gap: 8px; }
+.review .actions button:not(.primary) { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font: inherit; cursor: pointer; }

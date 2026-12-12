@@ -1,1 +1,1 @@
-"""DenialGuard: explainable claim-denial prevention (work in progress)."""
+"""DenialGuard: explainable claim-denial prevention and policy-grounded appeal drafting."""

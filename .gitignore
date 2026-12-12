@@ -7,3 +7,4 @@ artifacts/denial_model.json
 .env
 frontend/node_modules/
 frontend/dist/
+artifacts/audit.db

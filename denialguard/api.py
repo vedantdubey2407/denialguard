@@ -7,13 +7,15 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from . import policy
+from . import audit, policy
 from .appeal import draft_appeal
-from .service import get_metrics, get_model, get_retriever, sample_queue, score_claims
+from .service import get_metrics, get_model, get_retriever, sample_csv, sample_queue, score_claims
+
+MAX_BATCH = 500
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -22,7 +24,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="DenialGuard API", version="0.2.0", lifespan=lifespan,
+app = FastAPI(title="DenialGuard API", version="0.3.0", lifespan=lifespan,
               description="Claim denial risk scoring, explanations, triage and RAG appeal drafting. Synthetic data only.")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
@@ -83,6 +85,17 @@ class AppealRequest(BaseModel):
     evidence: Evidence = Evidence()
 
 
+class BatchRequest(BaseModel):
+    claims: list[Claim] = Field(..., min_length=1, max_length=MAX_BATCH)
+
+
+class Review(BaseModel):
+    decision: Literal["approved", "edited", "rejected"]
+    reviewer: str = Field(..., min_length=1, max_length=80)
+    final_letter: str | None = Field(None, max_length=6000)
+    note: str | None = Field(None, max_length=1000)
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
@@ -108,16 +121,59 @@ def queue():
     return sample_queue()
 
 
+@app.get("/api/claims/sample.csv", response_class=PlainTextResponse)
+def claims_sample_csv():
+    """Example CSV for the batch upload (fresh synthetic claims, no outcomes)."""
+    return PlainTextResponse(sample_csv(), media_type="text/csv",
+                             headers={"Content-Disposition": "attachment; filename=sample_claims.csv"})
+
+
 @app.post("/api/score")
 def score(claim: Claim):
-    return score_claims([claim.model_dump()])[0]
+    c = claim.model_dump()
+    result = score_claims([c])[0]
+    audit.log_scores([c], [result])
+    return result
+
+
+@app.post("/api/score/batch")
+def score_batch(req: BatchRequest):
+    """Score up to 500 claims in one call (used by the dashboard's CSV upload)."""
+    claims = [c.model_dump() for c in req.claims]
+    results = score_claims(claims)
+    audit.log_scores(claims, results)
+    return [{"claim": c, **r} for c, r in zip(claims, results, strict=True)]
 
 
 @app.post("/api/appeal")
 def appeal(req: AppealRequest):
     if req.reason not in policy.CARC:
         raise HTTPException(422, f"unknown denial reason; expected one of {sorted(policy.CARC)}")
-    return draft_appeal(req.claim.model_dump(), req.reason, req.evidence.model_dump(), retriever=get_retriever())
+    claim = req.claim.model_dump()
+    result = draft_appeal(claim, req.reason, req.evidence.model_dump(), retriever=get_retriever())
+    result["appeal_id"] = audit.record_appeal(claim, req.reason, result)
+    return result
+
+
+@app.get("/api/appeals")
+def appeals(limit: int = Query(50, ge=1, le=500)):
+    return audit.list_appeals(limit)
+
+
+@app.post("/api/appeals/{appeal_id}/review")
+def review(appeal_id: str, body: Review):
+    """Human-in-the-loop decision. Edited letters are re-checked against the retrieved passages."""
+    try:
+        return audit.review_appeal(appeal_id, body.decision, body.reviewer, body.final_letter, body.note)
+    except KeyError:
+        raise HTTPException(404, "appeal not found") from None
+    except audit.ReviewError as e:
+        raise HTTPException(409 if "already reviewed" in str(e) else 422, str(e)) from e
+
+
+@app.get("/api/audit")
+def audit_log(limit: int = Query(50, ge=1, le=500)):
+    return {"summary": audit.summary(), "recent_scores": audit.recent_scores(limit)}
 
 
 @app.get("/api/policies/search")
@@ -134,4 +190,6 @@ if DIST.exists():
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
+        if path.startswith("api/"):
+            raise HTTPException(404, "not found")
         return FileResponse(DIST / "index.html")

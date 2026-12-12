@@ -18,6 +18,6 @@ COPY --from=web --chown=app /web/dist frontend/dist
 RUN mkdir -p artifacts data && chown -R app /app
 USER app
 # Train once at build time so the container starts instantly.
-RUN python -m scripts.train
+RUN python -m scripts.train && python -m scripts.eval_retrieval
 EXPOSE 7860
 CMD ["uvicorn", "denialguard.api:app", "--host", "0.0.0.0", "--port", "7860"]

@@ -48,6 +48,22 @@ def test_triage_actions():
     assert triage(base_claim(prior_auth_on_file=0), 0.05)["action"] == "fix_before_submit"
 
 
+def test_category_codes_do_not_depend_on_batch():
+    df = generate_claims(50, seed=4)
+    one = prepare(df.iloc[[7]])
+    many = prepare(df)
+    for col in ["payer", "cpt", "icd10", "specialty", "place_of_service"]:
+        assert one[col].cat.codes.iloc[0] == many[col].cat.codes.iloc[7]
+
+
+def test_single_claim_score_matches_batch_score():
+    df = generate_claims(1500, seed=5)
+    model = train(df)
+    batch = model.predict_proba(prepare(df.head(20)))[:, 1]
+    single = [model.predict_proba(prepare(df.iloc[[i]]))[0, 1] for i in range(20)]
+    assert max(abs(a - b) for a, b in zip(batch, single, strict=True)) < 1e-6
+
+
 def test_model_ranks_risky_claims_higher():
     df = generate_claims(3000, seed=3)
     model = train(df)

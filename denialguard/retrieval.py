@@ -17,7 +17,7 @@ class PolicyRetriever:
                reason: str | None = None, k: int = 4) -> list[tuple[Passage, float]]:
         sims = cosine_similarity(self.vectorizer.transform([query]), self.matrix)[0]
         scored = []
-        for p, s in zip(self.passages, sims):
+        for p, s in zip(self.passages, sims, strict=True):
             if payer and p.payer not in (None, payer):
                 continue                      # never retrieve another payer's rules
             if cpt and p.cpt not in (None, cpt):

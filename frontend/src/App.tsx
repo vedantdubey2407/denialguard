@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { api } from './api'
-import type { Action, AppealResult, Claim, Evidence, Meta, QueueItem, ScoreResult } from './api'
+import { api, parseClaimsCsv } from './api'
+import type { Action, AppealResult, Claim, Decision, Evidence, Meta, QueueItem, ReviewedAppeal, ScoreResult } from './api'
 
 const ACTION_LABEL: Record<Action, string> = {
   fix_before_submit: 'Fix before submit',
@@ -26,13 +26,33 @@ export default function App() {
   const [selected, setSelected] = useState<QueueItem | null>(null)
   const [tab, setTab] = useState<'queue' | 'new'>('queue')
   const [error, setError] = useState<string | null>(null)
+  const [source, setSource] = useState<string>('40 unseen synthetic claims')
+  const [uploadErr, setUploadErr] = useState<string | null>(null)
+  const [uploading, setUploading] = useState(false)
+
+  const showQueue = (q: QueueItem[]) => {
+    const sorted = [...q].sort((a, b) => b.risk - a.risk)
+    setQueue(sorted); setSelected(sorted[0] ?? null); setFilter('all')
+  }
+
+  const upload = async (file: File) => {
+    setUploadErr(null); setUploading(true)
+    try {
+      const claims = parseClaimsCsv(await file.text())
+      if (claims.length > 500) throw new Error('Upload at most 500 claims at a time')
+      showQueue(await api.scoreBatch(claims))
+      setSource(`${claims.length} claims from ${file.name}`)
+    } catch (e) {
+      setUploadErr(String(e))
+    } finally {
+      setUploading(false)
+    }
+  }
 
   useEffect(() => {
     Promise.all([api.meta(), api.metrics(), api.queue()])
       .then(([m, mt, q]) => {
-        setMeta(m); setMetrics(mt)
-        const sorted = [...q].sort((a, b) => b.risk - a.risk)
-        setQueue(sorted); setSelected(sorted[0] ?? null)
+        setMeta(m); setMetrics(mt); showQueue(q)
       })
       .catch(e => setError(String(e)))
   }, [])
@@ -67,6 +87,10 @@ export default function App() {
             <Stat label="Top driver = true cause" value={pct(metrics.explanation_validation.top1_driver_matches_true_cause)}
                   note={`${metrics.explanation_validation.n_denied_claims} denied test claims`} />
           )}
+          {metrics.triage && (
+            <Stat label="Denials caught pre-submission" value={pct(metrics.triage.denials_intercepted)}
+                  note={`holding back ${pct(metrics.triage.claims_held_back)} of claims`} />
+          )}
           <Stat label="Claims in queue" value={String(queue.length)}
                 note={`${counts.fix_before_submit ?? 0} need fixes`} />
         </section>
@@ -80,6 +104,18 @@ export default function App() {
       {tab === 'queue' ? (
         <div className="grid">
           <section className="card">
+            <div className="row small upload">
+              <span className="muted">Showing {source}</span>
+              <span>
+                <a href="/api/claims/sample.csv" download>Sample CSV</a>
+                <label className={`chip ${uploading ? 'on' : ''}`}>
+                  {uploading ? 'Scoring…' : 'Upload claims CSV'}
+                  <input type="file" accept=".csv,text/csv" hidden disabled={uploading}
+                         onChange={e => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = '' }} />
+                </label>
+              </span>
+            </div>
+            {uploadErr && <p className="error small">{uploadErr}</p>}
             <div className="filters">
               {(['all', 'fix_before_submit', 'human_review_high_risk', 'human_review_uncertain', 'submit'] as const).map(f => (
                 <button key={f} className={filter === f ? 'chip on' : 'chip'} onClick={() => setFilter(f)}>
@@ -181,12 +217,14 @@ function ClaimDetail({ item, meta }: { item: QueueItem; meta: Meta }) {
     <section className="card">
       <h2 className="mono">{item.claim.claim_id}</h2>
       <Analysis claim={item.claim} result={item} meta={meta} />
-      <p className="muted small">
-        Simulated payer outcome: {out.denied ? `denied (${out.reasons.join(', ')})` : 'paid'}. Shown for evaluation only;
-        the model does not see it.
-      </p>
+      {out && (
+        <p className="muted small">
+          Simulated payer outcome: {out.denied ? `denied (${out.reasons.join(', ')})` : 'paid'}. Shown for evaluation only;
+          the model does not see it.
+        </p>
+      )}
       <AppealPanel claim={item.claim} meta={meta}
-                   defaultReason={out.reasons[0] ?? item.rule_hits[0]?.carc ?? 'CO-197'} />
+                   defaultReason={out?.reasons[0] ?? item.rule_hits[0]?.carc ?? 'CO-197'} />
     </section>
   )
 }
@@ -241,7 +279,7 @@ function AppealPanel({ claim, meta, defaultReason }: { claim: Claim; meta: Meta;
             </span>
           </div>
           {!res.evidence_provided && <p className="warn small">No supporting evidence was provided. A reviewer must add it before sending.</p>}
-          <pre className="letter">{res.letter}</pre>
+          <ReviewPanel key={res.appeal_id} draft={res} />
           <details>
             <summary>Retrieved policy passages ({res.retrieved.length})</summary>
             {res.retrieved.map(p => (
@@ -251,7 +289,6 @@ function AppealPanel({ claim, meta, defaultReason }: { claim: Claim; meta: Meta;
               </div>
             ))}
           </details>
-          <p className="muted small">Status: draft, needs human review before it is sent.</p>
         </div>
       )}
     </div>
@@ -301,6 +338,53 @@ function NewClaim({ meta }: { meta: Meta }) {
           <AppealPanel key={JSON.stringify(c)} claim={c} meta={meta} defaultReason={res.rule_hits[0]?.carc ?? 'CO-50'} /></>
           : <p className="muted">Fill in the claim and press “Check claim” to see its denial risk, policy issues and explanation.</p>}
       </section>
+    </div>
+  )
+}
+
+function ReviewPanel({ draft }: { draft: AppealResult }) {
+  const [text, setText] = useState(draft.letter)
+  const [reviewer, setReviewer] = useState('')
+  const [done, setDone] = useState<ReviewedAppeal | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const edited = text.trim() !== draft.letter.trim()
+  const placeholder = text.includes('[REVIEWER:')
+
+  const decide = (decision: Decision) => {
+    if (!reviewer.trim()) { setErr('Enter the reviewer name first.'); return }
+    setBusy(true); setErr(null)
+    api.review(draft.appeal_id, decision, reviewer.trim(), decision === 'edited' ? text : undefined)
+      .then(setDone).catch(e => setErr(String(e))).finally(() => setBusy(false))
+  }
+
+  if (done) {
+    return (
+      <>
+        <pre className="letter">{done.final_letter ?? draft.letter}</pre>
+        <p className={done.status === 'rejected' ? 'warn small' : 'ok small'}>
+          {done.status === 'rejected' ? '✗ Rejected' : done.status === 'edited' ? '✓ Edited and approved' : '✓ Approved'}
+          {' '}by {done.reviewer}. Recorded in the audit trail (appeal {done.id}).
+        </p>
+      </>
+    )
+  }
+  return (
+    <div className="review">
+      <textarea className="letter" value={text} onChange={e => setText(e.target.value)} rows={14} />
+      <div className="row small">
+        <input placeholder="Reviewer name" value={reviewer} onChange={e => setReviewer(e.target.value)} />
+        <span className="actions">
+          {edited
+            ? <button className="primary" disabled={busy || placeholder} onClick={() => decide('edited')}>Save edit &amp; approve</button>
+            : <button className="primary" disabled={busy || placeholder || !draft.citation_check.valid} onClick={() => decide('approved')}>Approve</button>}
+          <button disabled={busy} onClick={() => decide('rejected')}>Reject</button>
+          {edited && <button disabled={busy} onClick={() => setText(draft.letter)}>Undo edits</button>}
+        </span>
+      </div>
+      {placeholder && <p className="warn small">Replace the [REVIEWER: …] note with the supporting evidence before approving, or reject the appeal.</p>}
+      {err && <p className="error small">{err}</p>}
+      <p className="muted small">Draft {draft.appeal_id}: needs human review before it is sent. Edited letters are re-checked and may only cite the retrieved passages.</p>
     </div>
   )
 }

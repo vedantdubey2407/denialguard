@@ -1,0 +1,66 @@
+name: Deploy to Hugging Face Spaces
+
+# Pushes the app to a Docker Space whenever main changes.
+# One-time setup (repo Settings > Secrets and variables > Actions):
+#   secret   HF_TOKEN  - a Hugging Face access token with write permission
+#   variable HF_SPACE  - the Space id, e.g. your-hf-username/denialguard
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-hf
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    if: ${{ vars.HF_SPACE != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assemble the Space
+        run: |
+          mkdir space
+          # Only what the Docker image needs. Spaces reject plain-git binary files, so screenshots stay on GitHub.
+          cp -r Dockerfile .dockerignore requirements.txt LICENSE denialguard scripts frontend space/
+          rm -rf space/frontend/node_modules space/frontend/dist
+          mkdir -p space/artifacts space/data
+          {
+            echo '---'
+            echo 'title: DenialGuard'
+            echo 'emoji: 🛡️'
+            echo 'colorFrom: blue'
+            echo 'colorTo: indigo'
+            echo 'sdk: docker'
+            echo 'app_port: 7860'
+            echo 'pinned: false'
+            echo 'license: mit'
+            echo 'short_description: Predict claim denials and draft cited appeals'
+            echo '---'
+            echo
+            sed "s#(docs/screenshots/#(https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/docs/screenshots/#g" README.md
+          } > space/README.md
+
+      - name: Create the Space if it doesn't exist
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE: ${{ vars.HF_SPACE }}
+        run: |
+          pip install -q huggingface_hub
+          python -c "import os; from huggingface_hub import create_repo; create_repo(os.environ['HF_SPACE'], repo_type='space', space_sdk='docker', exist_ok=True, token=os.environ['HF_TOKEN'])"
+
+      - name: Push to the Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE: ${{ vars.HF_SPACE }}
+        run: |
+          cd space
+          git init -q -b main
+          git config user.email "actions@github.com"
+          git config user.name "GitHub Actions"
+          git add -A
+          git commit -q -m "Deploy ${GITHUB_SHA::7} from GitHub"
+          git push --force "https://user:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE}" main
+          echo "Deployed to https://huggingface.co/spaces/${HF_SPACE}"

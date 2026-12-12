@@ -2,18 +2,47 @@
   "n_claims": 20000,
   "denial_rate": 0.2138,
   "xgboost": {
-    "roc_auc": 0.9365,
-    "pr_auc": 0.8348
+    "roc_auc": 0.936,
+    "pr_auc": 0.8336,
+    "brier": 0.0636
   },
   "logistic_regression_baseline": {
     "roc_auc": 0.7311,
     "pr_auc": 0.4932
   },
   "note": "Synthetic data with a known denial mechanism; not real claims.",
+  "triage": {
+    "per_action": {
+      "fix_before_submit": {
+        "share_of_claims": 0.2254,
+        "denial_rate": 0.8208,
+        "share_of_denials": 0.8653
+      },
+      "human_review_high_risk": {
+        "share_of_claims": 0.0004,
+        "denial_rate": 0.0,
+        "share_of_denials": 0.0
+      },
+      "human_review_uncertain": {
+        "share_of_claims": 0.0318,
+        "denial_rate": 0.3711,
+        "share_of_denials": 0.0552
+      },
+      "submit": {
+        "share_of_claims": 0.7424,
+        "denial_rate": 0.0229,
+        "share_of_denials": 0.0795
+      }
+    },
+    "denials_intercepted": 0.9205,
+    "claims_held_back": 0.2576,
+    "denial_rate_if_submitted_as_is": 0.2138,
+    "denial_rate_of_submitted_claims": 0.0229
+  },
   "explanation_validation": {
     "n_denied_claims": 1069,
-    "top1_driver_matches_true_cause": 0.8962,
-    "all_true_causes_in_top3_drivers": 0.9242
+    "top1_driver_matches_true_cause": 0.8943,
+    "all_true_causes_in_top3_drivers": 0.9224
   },
   "retrieval": {
     "queries": 215,
