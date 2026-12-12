@@ -1,0 +1,12 @@
+# Render Blueprint: one free Docker web service, redeployed on every push to main.
+services:
+  - type: web
+    name: denialguard
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: OPENROUTER_API_KEY   # optional: enables LLM-written appeal drafts
+        sync: false

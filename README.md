@@ -2,8 +2,6 @@
 
 **Predict, explain and prevent healthcare claim denials before submission, and draft policy-grounded appeals for the ones that are still denied.**
 
-**Live demo:** [huggingface.co/spaces/vedant2407/denialguard](https://huggingface.co/spaces/vedant2407/denialguard) (free tier: it may take a few seconds to wake up)
-
 ![Pre-submission queue](docs/screenshots/queue.png)
 
 Hospitals lose significant revenue to claim denials, and many are preventable: a missing prior authorization, a diagnosis that doesn't support the billed procedure, incomplete documentation or a missed filing deadline. DenialGuard checks every claim **before it is submitted**, scores its denial risk, explains *why*, recommends the fix, and drafts an appeal that cites the payer's own policy when a denial does happen.
@@ -122,17 +120,15 @@ To serve everything from one server, run `npm run build` in `frontend/`; FastAPI
 
 **Docker:** `docker build -t denialguard . && docker run -p 7860:7860 denialguard`. The image builds the dashboard, trains the model and serves on port 7860.
 
-## Deploy to Hugging Face Spaces
+## Deploy (Render, free)
 
-`.github/workflows/deploy-hf.yml` deploys every push to `main` to a free Docker Space (it creates the Space on the first run). One-time setup:
+`render.yaml` is a Render Blueprint for one free Docker web service.
 
-1. Create a Hugging Face access token with **write** permission (huggingface.co → Settings → Access Tokens).
-2. In this GitHub repo, go to **Settings → Secrets and variables → Actions** and add:
-   - secret `HF_TOKEN`: the token
-   - variable `HF_SPACE`: `<your-hf-username>/denialguard`
-3. Push to `main`, or run the workflow from the **Actions** tab. The first build takes a few minutes (it trains the model inside the image).
+1. Sign in at [render.com](https://render.com) with GitHub.
+2. **New → Blueprint**, pick this repository, and click **Apply**.
+3. Render builds the Dockerfile (dashboard + model training, a few minutes) and serves the app at `https://<service-name>.onrender.com`. Every push to `main` redeploys it.
 
-Optional: add `OPENROUTER_API_KEY` as a secret in the Space's settings to enable LLM-written appeal drafts. Free Spaces sleep after a period of inactivity and wake on the next visit. The audit trail lives on the Space's disk and resets when the Space restarts.
+Optional: set `OPENROUTER_API_KEY` in the service's **Environment** tab to enable LLM-written appeal drafts. Free services spin down after 15 minutes without traffic and take about a minute to wake. The SQLite audit trail is reset on every restart or redeploy.
 
 ## Project structure
 

@@ -20,4 +20,5 @@ USER app
 # Train once at build time so the container starts instantly.
 RUN python -m scripts.train && python -m scripts.eval_retrieval
 EXPOSE 7860
-CMD ["uvicorn", "denialguard.api:app", "--host", "0.0.0.0", "--port", "7860"]
+# Render (and most hosts) pass the port in $PORT; default 7860 for local docker run.
+CMD ["sh", "-c", "uvicorn denialguard.api:app --host 0.0.0.0 --port ${PORT:-7860}"]
