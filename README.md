@@ -2,6 +2,8 @@
 
 **Predict, explain and prevent healthcare claim denials before submission, and draft policy-grounded appeals for the ones that are still denied.**
 
+**Live demo:** [denialguard.onrender.com](https://denialguard.onrender.com) (free tier: the first visit after a quiet spell takes about a minute to wake up)
+
 ![Pre-submission queue](docs/screenshots/queue.png)
 
 Hospitals lose significant revenue to claim denials, and many are preventable: a missing prior authorization, a diagnosis that doesn't support the billed procedure, incomplete documentation or a missed filing deadline. DenialGuard checks every claim **before it is submitted**, scores its denial risk, explains *why*, recommends the fix, and drafts an appeal that cites the payer's own policy when a denial does happen.
